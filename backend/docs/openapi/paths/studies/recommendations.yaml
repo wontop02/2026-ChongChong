@@ -1,0 +1,48 @@
+get:
+  tags: [Study]
+  operationId: getRecommendedStudies
+  x-backend:
+    status: review
+    owner: wontop02
+    description: |
+      사용자와 같은 스터디에 속한 동료들이 가입한 공개 스터디를 함께 가입(co-membership) 기반으로 추천한다.
+      겹치는 동료 수가 많은 순으로 정렬하며, 추천 결과가 부족하거나 가입 스터디가 없으면 인기순 공개 스터디로 채운다.
+      HTTP 인수 테스트로 동료 기반 정렬·제외 규칙과 인기순 폴백을 검증한다.
+  summary: 함께 가입 기반 스터디 추천
+  description: |
+    인증된 사용자에게 공개 스터디를 추천한다.
+    사용자가 속한 스터디의 다른 구성원(동료)이 가입한 공개 스터디를 후보로 삼고, 겹치는 동료 수가 많은 순서로 정렬한다.
+    동료 수가 같으면 스터디 ID 내림차순으로 정렬한다.
+    사용자가 이미 가입한 스터디, 비공개 스터디, 리더를 포함한 현재 인원이 정원인 50명 이상인 스터디는 제외한다.
+    추천 결과가 size보다 적거나 사용자가 가입한 스터디가 없으면 현재 인원이 많은 공개 스터디를 인기순으로 채워 size개까지 반환한다.
+    요청 본문은 사용하지 않는다.
+  security: [{ bearerAuth: [] }]
+  parameters:
+    - { $ref: '../../components/parameters.yaml#/Size' }
+  responses:
+    '200':
+      description: 추천 스터디 목록 조회 성공
+      content:
+        application/json:
+          schema: { $ref: '../../components/schemas/studies.yaml#/StudyRecommendationResponse' }
+          examples:
+            coMembership:
+              summary: 동료가 많이 가입한 순서로 추천된 목록
+              value:
+                studies:
+                  - { id: 21, name: 자바 스터디, description: 매주 월요일에 진행한다., imageUrl: 'https://example.com/study.png', memberCount: 5 }
+                  - { id: 17, name: 알고리즘 스터디, description: 함께 문제를 풉니다., imageUrl: null, memberCount: 3 }
+            empty:
+              summary: 추천할 공개 스터디가 없는 경우
+              value: { studies: [] }
+    '400': { $ref: '../../components/responses.yaml#/InvalidParameterAndRequest' }
+    '401': { $ref: '../../components/responses.yaml#/AuthenticationRequired' }
+    '404':
+      description: 사용자가 존재하지 않음
+      content:
+        application/json:
+          schema: { $ref: '../../components/schemas/errors.yaml#/UserNotFoundError' }
+          examples:
+            userNotFound:
+              summary: 사용자가 존재하지 않음
+              value: { code: USER_NOT_FOUND, message: 해당 사용자를 찾을 수 없습니다. }

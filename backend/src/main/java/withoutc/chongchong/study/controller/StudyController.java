@@ -27,6 +27,7 @@ import withoutc.chongchong.study.controller.dto.StudyDetailResponse;
 import withoutc.chongchong.study.controller.dto.StudyInfoResponse;
 import withoutc.chongchong.study.controller.dto.StudyInviteLinkResponse;
 import withoutc.chongchong.study.controller.dto.StudyListResponse;
+import withoutc.chongchong.study.controller.dto.StudyRecommendationResponse;
 import withoutc.chongchong.study.controller.dto.StudySummaryResponse;
 import withoutc.chongchong.study.controller.dto.StudyUpdateRequest;
 import withoutc.chongchong.study.service.StudyService;
@@ -133,6 +134,18 @@ public class StudyController {
             searchKeyword = keyword.strip();
         }
         StudyListResponse response = studyService.getPublicStudies(user.id(), searchKeyword, cursor, size);
+        return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/recommendations")
+    public ResponseEntity<StudyRecommendationResponse> getRecommendedStudies(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @RequestParam(defaultValue = "10")
+            @Positive(message = "size는 양수여야 합니다.")
+            @Max(value = CursorPageRequest.MAX_SIZE, message = "size는 100 이하여야 합니다.")
+            int size
+    ) {
+        StudyRecommendationResponse response = studyService.getRecommendedStudies(user.id(), size);
         return ResponseEntity.ok(response);
     }
 

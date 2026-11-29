@@ -54,6 +54,8 @@ paths:
     $ref: './paths/studies/my-studies.yaml'
   /api/studies/public:
     $ref: './paths/studies/public.yaml'
+  /api/studies/recommendations:
+    $ref: './paths/studies/recommendations.yaml'
   /api/studies/join-info:
     $ref: './paths/studies/join-info.yaml'
   /api/studies/{studyId}/invite-link:

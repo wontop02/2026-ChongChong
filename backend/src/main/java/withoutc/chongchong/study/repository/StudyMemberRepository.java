@@ -1,5 +1,6 @@
 package withoutc.chongchong.study.repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -73,6 +74,17 @@ public interface StudyMemberRepository extends JpaRepository<StudyMember, Long> 
         return findByStudyIdAndId(studyId, memberId)
                 .orElseThrow(() -> new StudyMemberException(StudyMemberErrorCode.STUDY_MEMBER_NOT_FOUND));
     }
+
+    @Query("SELECT member.study.id FROM StudyMember member WHERE member.user.id = :userId")
+    List<Long> findStudyIdsByUserId(@Param("userId") Long userId);
+
+    @Query("""
+            SELECT DISTINCT member.user.id
+            FROM StudyMember member
+            WHERE member.study.id IN :studyIds
+              AND member.user.id <> :userId
+            """)
+    List<Long> findPeerUserIds(@Param("studyIds") Collection<Long> studyIds, @Param("userId") Long userId);
 
     @EntityGraph(attributePaths = {"study", "study.imageFile"})
     List<StudyMember> findAllByUserIdOrderByCreatedAtDesc(Long userId);
