@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -28,6 +30,7 @@ import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Pageable;
 import org.springframework.test.util.ReflectionTestUtils;
 import withoutc.chongchong.assignment.repository.AssignmentRepository;
 import withoutc.chongchong.assignment.repository.AssignmentSubmissionRepository;
@@ -39,6 +42,7 @@ import withoutc.chongchong.notification.service.NotificationService;
 import withoutc.chongchong.study.controller.dto.MyStudyListResponse.MyStudyResponse;
 import withoutc.chongchong.study.controller.dto.MyStudyListResponse;
 import withoutc.chongchong.study.controller.dto.StudyCreateRequest;
+import withoutc.chongchong.study.controller.dto.StudyRecommendationResponse;
 import withoutc.chongchong.study.controller.dto.StudySummaryResponse;
 import withoutc.chongchong.study.controller.dto.StudyUpdateRequest;
 import withoutc.chongchong.study.entity.Study;
@@ -50,6 +54,7 @@ import withoutc.chongchong.study.exception.StudyMemberErrorCode;
 import withoutc.chongchong.study.exception.StudyMemberException;
 import withoutc.chongchong.study.repository.StudyMemberRepository;
 import withoutc.chongchong.study.repository.StudyRepository;
+import withoutc.chongchong.study.repository.projection.StudyRecommendationProjection;
 import withoutc.chongchong.study.token.StudyInviteTokenProvider;
 import withoutc.chongchong.user.entity.User;
 import withoutc.chongchong.user.repository.UserRepository;
@@ -517,5 +522,81 @@ class StudyServiceTest {
                 .isEqualTo(StudyErrorCode.STUDY_NOT_FOUND);
 
         verifyNoInteractions(studyInviteLinkGenerator, studyMemberRepository);
+    }
+
+    @Test
+    @DisplayName("새 이미지 ID로 수정하면 스터디 이미지가 새 이미지로 바뀐다")
+    void updateStudyReplacesImageTest() {
+        Long userId = 1L;
+        Long studyId = 1L;
+        Study study = Study.create("기존 스터디", "설명", false);
+        study.changeImage(mock(FileMetadata.class));
+        FileMetadata newImage = mock(FileMetadata.class);
+        User user = User.create("리더", null);
+        StudyMember leader = StudyMember.create(study, user, user.getName(), null, StudyMemberRole.LEADER);
+        when(studyRepository.getByIdForUpdateOrThrow(studyId)).thenReturn(study);
+        when(studyMemberRepository.getByStudyIdAndUserIdOrThrow(studyId, userId)).thenReturn(leader);
+        when(studyImageService.prepareForUpdate(userId, study, 5L)).thenReturn(newImage);
+
+        studyService.updateStudy(userId, studyId, new StudyUpdateRequest("수정 스터디", null, null, 5L));
+
+        assertThat(study.getImageFile()).isSameAs(newImage);
+    }
+
+    @Test
+    @DisplayName("이미지 ID를 null로 명시해 수정하면 스터디 이미지가 제거된다")
+    void updateStudyRemovesImageTest() {
+        Long userId = 1L;
+        Long studyId = 1L;
+        Study study = Study.create("기존 스터디", "설명", false);
+        study.changeImage(mock(FileMetadata.class));
+        User user = User.create("리더", null);
+        StudyMember leader = StudyMember.create(study, user, user.getName(), null, StudyMemberRole.LEADER);
+        when(studyRepository.getByIdForUpdateOrThrow(studyId)).thenReturn(study);
+        when(studyMemberRepository.getByStudyIdAndUserIdOrThrow(studyId, userId)).thenReturn(leader);
+        when(studyImageService.prepareForUpdate(userId, study, null)).thenReturn(null);
+
+        studyService.updateStudy(userId, studyId, new StudyUpdateRequest("수정 스터디", null, null, null));
+
+        assertThat(study.getImageFile()).isNull();
+    }
+
+    @Test
+    @DisplayName("함께 가입한 동료가 없으면 인기 공개 스터디로 요청 개수만큼 채워 추천한다")
+    void getRecommendedStudiesBackfillsWhenNoPeersTest() {
+        Long userId = 1L;
+        Study popular = Study.create("인기 스터디", "설명", true);
+        ReflectionTestUtils.setField(popular, "id", 20L);
+        when(studyMemberRepository.findStudyIdsByUserId(userId)).thenReturn(List.of(1L));
+        when(studyMemberRepository.findPeerUserIds(List.of(1L), userId)).thenReturn(List.of());
+        when(studyRepository.findPopularPublicStudyIds(anyList(), anyInt(), any(Pageable.class)))
+                .thenReturn(List.of(20L));
+        when(studyRepository.findAllById(List.of(20L))).thenReturn(List.of(popular));
+        when(studyMemberRepository.countByStudyId(20L)).thenReturn(4);
+
+        StudyRecommendationResponse response = studyService.getRecommendedStudies(userId, 3);
+
+        assertThat(response.studies())
+                .containsExactly(new StudySummaryResponse(20L, "인기 스터디", "설명", null, 4));
+    }
+
+    @Test
+    @DisplayName("동료 기반 추천이 요청 개수를 채우면 인기 스터디로 보충하지 않는다")
+    void getRecommendedStudiesWithoutBackfillWhenSizeSatisfiedTest() {
+        Long userId = 1L;
+        Study first = Study.create("첫째", "설명", true);
+        Study second = Study.create("둘째", "설명", true);
+        ReflectionTestUtils.setField(first, "id", 10L);
+        ReflectionTestUtils.setField(second, "id", 11L);
+        when(studyMemberRepository.findStudyIdsByUserId(userId)).thenReturn(List.of(1L));
+        when(studyMemberRepository.findPeerUserIds(List.of(1L), userId)).thenReturn(List.of(2L));
+        when(studyRepository.findRecommendations(anyList(), anyList(), anyInt(), any(Pageable.class)))
+                .thenReturn(List.of(new StudyRecommendationProjection(10L, 2L),
+                        new StudyRecommendationProjection(11L, 1L)));
+        when(studyRepository.findAllById(List.of(10L, 11L))).thenReturn(List.of(second, first));
+
+        StudyRecommendationResponse response = studyService.getRecommendedStudies(userId, 2);
+
+        assertThat(response.studies()).extracting(StudySummaryResponse::id).containsExactly(10L, 11L);
     }
 }
