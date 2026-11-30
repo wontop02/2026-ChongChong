@@ -4,8 +4,8 @@ name: Backend Mutation AI
 # - 테스트(backend/src/test)와 equivalent.md·covered-by-integration.md만 바꿀 수 있다. 다른 파일이 바뀌면 커밋하지 않는다.
 # - AI가 쓴 테스트가 실패하면(버그 후보) 커밋하지 않고 댓글로 알린다.
 # - 끝나면 라벨을 떼므로, 다시 붙이면 다시 실행된다.
-# - AI: 지금은 Codex(ChatGPT 로그인). 필요한 시크릿: CODEX_AUTH_JSON (~/.codex/auth.json 내용)
-#   Claude로 바꾸려면 AI_AGENT를 claude로, 시크릿을 ANTHROPIC_API_KEY로 바꾼다.
+# - AI: Claude(Claude Code). 필요한 시크릿: ANTHROPIC_API_KEY
+#   Codex로 바꾸려면 AI_AGENT를 codex로, 시크릿을 CODEX_AUTH_JSON으로 바꾼다.
 # - AI가 직접 push하지 못하게, 체크아웃할 때 인증 정보를 남기지 않고 커밋 단계에서만 토큰을 쓴다.
 on:
   pull_request:
@@ -52,8 +52,8 @@ jobs:
           # 매번 의존성을 전부 내려받다가 Maven Central이 429(Too Many Requests)로 막는다.
           # PR에서 저장한 캐시는 그 PR 실행에서만 다시 쓰이므로 다른 브랜치를 오염시키지 않는다.
           cache-read-only: false
-      - name: Install Codex
-        run: npm install -g @openai/codex
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code
 
       - name: Find changed classes
         id: targets
@@ -76,25 +76,21 @@ jobs:
         if: steps.targets.outputs.skip != 'true'
         id: loop
         env:
-          CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
-          AI_AGENT: codex
-          CODEX_MODEL: gpt-6.1-sol # 로컬 ~/.codex/config.toml과 같은 모델
-          CODEX_EFFORT: high # 로컬은 max. CI는 시간·사용량을 줄이려고 한 단계 낮춤
-          # 러너는 이번 실행이 끝나면 버려지는 일회용 VM이고, 리눅스 러너에서는 codex 샌드박스가 동작하지 않는 경우가 있어 끈다.
-          # 대신 push 권한을 빼 두고, 아래 단계에서 바뀐 파일과 커밋을 검사한다.
-          CODEX_SANDBOX: danger-full-access
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          AI_AGENT: claude
+          # claude 분기는 ai-loop.sh에서 `claude -p --model sonnet`으로 호출한다.
+          # 러너는 이번 실행이 끝나면 버려지는 일회용 VM이고, push 권한을 빼 둔 채
+          # 아래 단계에서 바뀐 파일과 커밋을 검사한다.
           PIT_TARGETS: ${{ steps.targets.outputs.targets }}
           MUTATION_LOG: /dev/null
           RUN_DIR: ${{ runner.temp }}/ai-loop
           REUSE_FIRST_MEASURE: "1" # 바로 앞 단계의 보강 전 측정 결과를 그대로 쓴다
         run: |
-          if [ -z "$CODEX_AUTH_JSON" ]; then
-            echo "CODEX_AUTH_JSON 시크릿이 없습니다."
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "ANTHROPIC_API_KEY 시크릿이 없습니다."
             echo "exit=nokey" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          mkdir -p ~/.codex && printf '%s' "$CODEX_AUTH_JSON" > ~/.codex/auth.json && chmod 600 ~/.codex/auth.json
-          unset CODEX_AUTH_JSON
           git rev-parse HEAD > "$RUNNER_TEMP/head-before"
           set +e
           # 보강은 1회만: AI 1번 → 단위 테스트 → 보강 후 측정. 더 필요하면 라벨을 다시 붙인다.
@@ -151,7 +147,7 @@ jobs:
               if [ -n "${{ steps.commit.outputs.sha }}" ]; then
                 result="✅ 커밋 \`${{ steps.commit.outputs.sha }}\` 추가 — 리뷰 후 마음에 안 들면 이 커밋만 되돌리세요. 이어서 작업하기 전에 \`git pull\`"
               elif [ "${{ steps.loop.outputs.exit }}" = "nokey" ]; then
-                result="⛔ 저장소 시크릿 \`CODEX_AUTH_JSON\`이 없어 실행하지 않음"
+                result="⛔ 저장소 시크릿 \`ANTHROPIC_API_KEY\`이 없어 실행하지 않음"
               elif [ "${{ steps.changes.outputs.status }}" = "outside" ]; then
                 result="⛔ 테스트 밖의 파일이 바뀌었거나 AI가 직접 커밋해서 커밋하지 않음"
               elif [ "${{ steps.loop.outputs.exit }}" != "0" ]; then
@@ -201,10 +197,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh pr edit "$PR_NUMBER" --repo "${{ github.repository }}" --remove-label mutation-fix
-
-      - name: Remove Codex login
-        if: always()
-        run: rm -f ~/.codex/auth.json
 
       - name: Upload AI loop logs
         if: always()
