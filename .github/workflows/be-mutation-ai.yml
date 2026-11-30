@@ -4,7 +4,8 @@ name: Backend Mutation AI
 # - 테스트(backend/src/test)와 equivalent.md·covered-by-integration.md만 바꿀 수 있다. 다른 파일이 바뀌면 커밋하지 않는다.
 # - AI가 쓴 테스트가 실패하면(버그 후보) 커밋하지 않고 댓글로 알린다.
 # - 끝나면 라벨을 떼므로, 다시 붙이면 다시 실행된다.
-# - AI: Claude(Claude Code). 필요한 시크릿: ANTHROPIC_API_KEY
+# - AI: Claude(Claude Code, 구독 로그인). 필요한 시크릿: CLAUDE_CODE_OAUTH_TOKEN
+#   로컬에서 `claude setup-token`으로 만든 구독 토큰을 넣는다. (API 키 과금이 아니라 구독으로 돈다)
 #   Codex로 바꾸려면 AI_AGENT를 codex로, 시크릿을 CODEX_AUTH_JSON으로 바꾼다.
 # - AI가 직접 push하지 못하게, 체크아웃할 때 인증 정보를 남기지 않고 커밋 단계에서만 토큰을 쓴다.
 on:
@@ -76,7 +77,7 @@ jobs:
         if: steps.targets.outputs.skip != 'true'
         id: loop
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           AI_AGENT: claude
           # claude 분기는 ai-loop.sh에서 `claude -p --model sonnet`으로 호출한다.
           # 러너는 이번 실행이 끝나면 버려지는 일회용 VM이고, push 권한을 빼 둔 채
@@ -86,8 +87,8 @@ jobs:
           RUN_DIR: ${{ runner.temp }}/ai-loop
           REUSE_FIRST_MEASURE: "1" # 바로 앞 단계의 보강 전 측정 결과를 그대로 쓴다
         run: |
-          if [ -z "$ANTHROPIC_API_KEY" ]; then
-            echo "ANTHROPIC_API_KEY 시크릿이 없습니다."
+          if [ -z "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
+            echo "CLAUDE_CODE_OAUTH_TOKEN 시크릿이 없습니다."
             echo "exit=nokey" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -147,7 +148,7 @@ jobs:
               if [ -n "${{ steps.commit.outputs.sha }}" ]; then
                 result="✅ 커밋 \`${{ steps.commit.outputs.sha }}\` 추가 — 리뷰 후 마음에 안 들면 이 커밋만 되돌리세요. 이어서 작업하기 전에 \`git pull\`"
               elif [ "${{ steps.loop.outputs.exit }}" = "nokey" ]; then
-                result="⛔ 저장소 시크릿 \`ANTHROPIC_API_KEY\`이 없어 실행하지 않음"
+                result="⛔ 저장소 시크릿 \`CLAUDE_CODE_OAUTH_TOKEN\`이 없어 실행하지 않음"
               elif [ "${{ steps.changes.outputs.status }}" = "outside" ]; then
                 result="⛔ 테스트 밖의 파일이 바뀌었거나 AI가 직접 커밋해서 커밋하지 않음"
               elif [ "${{ steps.loop.outputs.exit }}" != "0" ]; then
