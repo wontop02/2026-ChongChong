@@ -53,6 +53,7 @@ import withoutc.chongchong.notification.repository.NotificationRepository;
 import withoutc.chongchong.study.controller.dto.StudyJoinRequest;
 import withoutc.chongchong.study.entity.Study;
 import withoutc.chongchong.study.entity.StudyMember;
+import withoutc.chongchong.study.entity.StudyCategory;
 import withoutc.chongchong.study.entity.StudyMemberRole;
 import withoutc.chongchong.study.repository.StudyMemberRepository;
 import withoutc.chongchong.study.repository.StudyRepository;
@@ -782,6 +783,85 @@ class StudyAcceptanceTest {
                 .body("studies.id",
                         contains(popular.getId().intValue(), mid.getId().intValue(), low.getId().intValue()))
                 .body("studies[0].memberCount", equalTo(3));
+    }
+
+    @Test
+    @DisplayName("관심사가 있는 신규 사용자에게는 관심사와 같은 카테고리의 공개 스터디를 인기순으로 추천한다")
+    void recommendInterestBasedStudiesForNewUserTest() {
+        User viewer = userRepository.saveAndFlush(User.create("신규 사용자", null));
+        User member1 = userRepository.saveAndFlush(User.create("회원1", null));
+        User member2 = userRepository.saveAndFlush(User.create("회원2", null));
+        User member3 = userRepository.saveAndFlush(User.create("회원3", null));
+
+        // 관심사를 API로 설정한다 (조회·교체 계약도 함께 검증)
+        testAuthRequest.givenAuthenticatedUser(viewer.getId())
+                .port(port)
+                .contentType(ContentType.JSON)
+                .body("""
+                        { "categories": ["IT", "READING"] }
+                        """)
+                .when()
+                .put("/users/me/interests")
+                .then()
+                .statusCode(200)
+                .body("categories", contains("IT", "READING"));
+
+        // 설정한 관심사를 다시 조회한다
+        testAuthRequest.givenAuthenticatedUser(viewer.getId())
+                .port(port)
+                .when()
+                .get("/users/me/interests")
+                .then()
+                .statusCode(200)
+                .body("categories", contains("IT", "READING"));
+
+        Study studyIt = studyRepository.saveAndFlush(Study.create("코딩 스터디", null, true, StudyCategory.IT));
+        Study studyReading = studyRepository.saveAndFlush(Study.create("독서 모임", null, true, StudyCategory.READING));
+        Study studyExercise = studyRepository.saveAndFlush(Study.create("러닝 크루", null, true, StudyCategory.EXERCISE));
+
+        joinMember(studyIt, member1, StudyMemberRole.LEADER);
+        joinMember(studyIt, member2, StudyMemberRole.MEMBER);
+        joinMember(studyReading, member1, StudyMemberRole.LEADER);
+        joinMember(studyExercise, member1, StudyMemberRole.LEADER);
+        joinMember(studyExercise, member2, StudyMemberRole.MEMBER);
+        joinMember(studyExercise, member3, StudyMemberRole.MEMBER);
+
+        // 관심사(IT, READING) 매칭이, 인원이 더 많은 EXERCISE 스터디보다 우선한다
+        testAuthRequest.givenAuthenticatedUser(viewer.getId())
+                .port(port)
+                .queryParam("size", 2)
+                .when()
+                .get("/studies/recommendations")
+                .then()
+                .statusCode(200)
+                .body("studies.id", contains(studyIt.getId().intValue(), studyReading.getId().intValue()))
+                .body("studies[0].memberCount", equalTo(2));
+    }
+
+    @Test
+    @DisplayName("스터디 생성 요청의 카테고리를 함께 저장한다")
+    void createStudyWithCategoryTest() {
+        User user = userRepository.saveAndFlush(User.create("생성자", null));
+
+        testAuthRequest.givenAuthenticatedUser(user.getId())
+                .port(port)
+                .contentType(ContentType.JSON)
+                .body("""
+                        {
+                          "name": "코딩 스터디",
+                          "description": "매주 코딩한다.",
+                          "isPublic": true,
+                          "category": "IT"
+                        }
+                        """)
+                .when()
+                .post("/studies")
+                .then()
+                .statusCode(201);
+
+        assertThat(studyRepository.findAll())
+                .extracting(Study::getName, Study::getCategory)
+                .contains(tuple("코딩 스터디", StudyCategory.IT));
     }
 
     @ParameterizedTest

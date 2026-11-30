@@ -2,6 +2,8 @@ package withoutc.chongchong.study.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -44,8 +46,18 @@ public class Study extends BaseEntity {
     @JoinColumn(name = "image_file_id", unique = true)
     private FileMetadata imageFile;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "category")
+    private StudyCategory category;
+
     public static Study create(String name, String description, boolean isPublic) {
         return new Study(name, description, isPublic);
+    }
+
+    public static Study create(String name, String description, boolean isPublic, StudyCategory category) {
+        Study study = new Study(name, description, isPublic);
+        study.category = category;
+        return study;
     }
 
     public void update(
@@ -68,6 +80,12 @@ public class Study extends BaseEntity {
 
     public void changeImage(FileMetadata file) {
         this.imageFile = file;
+    }
+
+    public void changeCategory(StudyCategory category) {
+        if (category != null) {
+            this.category = category;
+        }
     }
 
     private Study(

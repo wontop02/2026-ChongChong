@@ -4,6 +4,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
+import withoutc.chongchong.study.entity.StudyCategory;
 
 public record StudyCreateRequest(
         @NotBlank(message = "스터디 이름은 필수입니다.")
@@ -17,6 +18,11 @@ public record StudyCreateRequest(
         Boolean isPublic,
 
         @Positive(message = "스터디 이미지 파일 ID는 양수여야 합니다.")
-        Long imageFileId
+        Long imageFileId,
+
+        StudyCategory category
 ) {
+    public StudyCreateRequest(String name, String description, Boolean isPublic, Long imageFileId) {
+        this(name, description, isPublic, imageFileId, null);
+    }
 }

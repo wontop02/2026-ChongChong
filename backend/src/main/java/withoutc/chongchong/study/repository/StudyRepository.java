@@ -12,6 +12,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import withoutc.chongchong.study.entity.Study;
+import withoutc.chongchong.study.entity.StudyCategory;
 import withoutc.chongchong.study.exception.StudyErrorCode;
 import withoutc.chongchong.study.exception.StudyException;
 import withoutc.chongchong.study.repository.projection.StudyRecommendationProjection;
@@ -114,6 +115,22 @@ public interface StudyRepository extends JpaRepository<Study, Long> {
             ORDER BY (SELECT COUNT(member) FROM StudyMember member WHERE member.study.id = s.id) DESC, s.id DESC
             """)
     List<Long> findPopularPublicStudyIds(
+            @Param("excludedStudyIds") Collection<Long> excludedStudyIds,
+            @Param("maxMemberCount") int maxMemberCount,
+            Pageable pageable
+    );
+
+    @Query("""
+            SELECT s.id
+            FROM Study s
+            WHERE s.isPublic = true
+              AND s.category IN :categories
+              AND s.id NOT IN :excludedStudyIds
+              AND (SELECT COUNT(member) FROM StudyMember member WHERE member.study.id = s.id) < :maxMemberCount
+            ORDER BY (SELECT COUNT(member) FROM StudyMember member WHERE member.study.id = s.id) DESC, s.id DESC
+            """)
+    List<Long> findPublicStudyIdsByCategories(
+            @Param("categories") Collection<StudyCategory> categories,
             @Param("excludedStudyIds") Collection<Long> excludedStudyIds,
             @Param("maxMemberCount") int maxMemberCount,
             Pageable pageable

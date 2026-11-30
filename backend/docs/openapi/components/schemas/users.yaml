@@ -36,3 +36,25 @@ UserProfileResponse:
       description: |
         홈 이미지 조회 URL. 업로드 파일이 있으면 presigned GET URL, 그렇지 않으면 기존 소셜 이미지 등 외부 URL을 반환한다.
         기본 이미지로 초기화한 경우 키를 포함해 null을 반환한다. 업로드 이미지 URL은 만료 시 내 프로필을 재조회해 갱신한다.
+UserInterestsRequest:
+  type: object
+  additionalProperties: false
+  required: [categories]
+  properties:
+    categories:
+      description: 설정할 관심사 목록. 전체를 통째로 교체하며, 빈 배열이면 관심사를 모두 해제한다. 중복은 무시한다.
+      type: array
+      maxItems: 12
+      items: { $ref: './studies.yaml#/StudyCategory' }
+      example: [IT, READING, EXERCISE]
+UserInterestsResponse:
+  type: object
+  additionalProperties: false
+  required: [categories]
+  properties:
+    categories:
+      description: 현재 설정된 관심사 목록. 설정한 관심사가 없으면 빈 배열이다.
+      type: array
+      maxItems: 12
+      items: { $ref: './studies.yaml#/StudyCategory' }
+      example: [IT, READING, EXERCISE]

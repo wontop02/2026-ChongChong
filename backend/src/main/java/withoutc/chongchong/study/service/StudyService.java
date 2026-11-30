@@ -51,6 +51,7 @@ import withoutc.chongchong.study.controller.dto.StudyRecommendationResponse;
 import withoutc.chongchong.study.controller.dto.StudySummaryResponse;
 import withoutc.chongchong.study.controller.dto.StudyUpdateRequest;
 import withoutc.chongchong.study.entity.Study;
+import withoutc.chongchong.study.entity.StudyCategory;
 import withoutc.chongchong.study.entity.StudyMember;
 import withoutc.chongchong.study.entity.StudyMemberRole;
 import withoutc.chongchong.study.exception.StudyErrorCode;
@@ -62,6 +63,7 @@ import withoutc.chongchong.study.repository.StudyRepository;
 import withoutc.chongchong.study.repository.projection.StudyRecommendationProjection;
 import withoutc.chongchong.study.token.StudyInviteTokenProvider;
 import withoutc.chongchong.user.entity.User;
+import withoutc.chongchong.user.repository.UserInterestRepository;
 import withoutc.chongchong.user.repository.UserRepository;
 
 @Service
@@ -80,6 +82,7 @@ public class StudyService {
     private final FileUrlGenerator fileUrlGenerator;
 
     private final UserRepository userRepository;
+    private final UserInterestRepository userInterestRepository;
     private final StudyMemberRepository studyMemberRepository;
     private final NoticeRepository noticeRepository;
     private final AssignmentRepository assignmentRepository;
@@ -101,7 +104,7 @@ public class StudyService {
 
         FileMetadata file = studyImageService.prepareForCreate(userId, request.imageFileId());
 
-        Study study = Study.create(request.name(), request.description(), request.isPublic());
+        Study study = Study.create(request.name(), request.description(), request.isPublic(), request.category());
         study.changeImage(file);
         study = studyRepository.save(study);
 
@@ -126,6 +129,7 @@ public class StudyService {
         }
 
         study.update(request.name(), request.description(), request.isPublic());
+        study.changeCategory(request.category());
         study.changeImage(file);
     }
 
@@ -227,11 +231,32 @@ public class StudyService {
         List<Long> recommendedStudyIds = findCoMembershipStudyIds(userId, myStudyIds, size);
 
         if (recommendedStudyIds.size() < size) {
+            addInterestBasedStudies(userId, myStudyIds, recommendedStudyIds, size);
+        }
+        if (recommendedStudyIds.size() < size) {
             backfillWithPopularStudies(myStudyIds, recommendedStudyIds, size);
         }
 
         List<StudySummaryResponse> studies = createStudySummariesByIds(recommendedStudyIds);
         return new StudyRecommendationResponse(studies);
+    }
+
+    // 사용자의 관심사와 카테고리가 겹치는 공개 스터디로 채운다. 가입 스터디·동료가 없는 신규 사용자의 개인화 지점이다.
+    private void addInterestBasedStudies(
+            Long userId, List<Long> myStudyIds, List<Long> recommendedStudyIds, int size) {
+        List<StudyCategory> interests = userInterestRepository.findCategoriesByUserId(userId);
+        if (interests.isEmpty()) {
+            return;
+        }
+        int remaining = size - recommendedStudyIds.size();
+
+        List<Long> excludedStudyIds = new ArrayList<>(myStudyIds);
+        excludedStudyIds.addAll(recommendedStudyIds);
+        excludedStudyIds.add(NON_EXISTENT_STUDY_ID);
+
+        List<Long> interestStudyIds = studyRepository.findPublicStudyIdsByCategories(
+                interests, excludedStudyIds, MAX_STUDY_MEMBER_COUNT, PageRequest.of(0, remaining));
+        recommendedStudyIds.addAll(interestStudyIds);
     }
 
     // 나와 같은 스터디에 속한 동료(peer)들이 가입한 공개 스터디를, 겹치는 동료 수가 많은 순으로 추천한다.

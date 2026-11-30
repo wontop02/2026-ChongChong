@@ -57,6 +57,7 @@ import withoutc.chongchong.study.repository.StudyRepository;
 import withoutc.chongchong.study.repository.projection.StudyRecommendationProjection;
 import withoutc.chongchong.study.token.StudyInviteTokenProvider;
 import withoutc.chongchong.user.entity.User;
+import withoutc.chongchong.user.repository.UserInterestRepository;
 import withoutc.chongchong.user.repository.UserRepository;
 
 @ExtendWith(MockitoExtension.class)
@@ -79,6 +80,9 @@ class StudyServiceTest {
 
     @Mock
     private UserRepository userRepository;
+
+    @Mock
+    private UserInterestRepository userInterestRepository;
 
     @Mock
     private StudyMemberRepository studyMemberRepository;

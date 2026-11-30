@@ -1,3 +1,8 @@
+StudyCategory:
+  description: 스터디 분류이자 사용자 관심사. 생활·취미를 포함한 고정 목록이며 스터디와 사용자가 같은 목록을 공유한다.
+  type: string
+  enum: [LANGUAGE, READING, EXERCISE, IT, CERTIFICATION, CAREER, FINANCE, SELF_DEV, HOBBY, WRITING, COOKING, ETC]
+  example: IT
 StudyCreateRequest:
   type: object
   additionalProperties: false
@@ -7,6 +12,9 @@ StudyCreateRequest:
     description: { description: "스터디의 목적이나 진행 방식을 소개하는 짧은 설명.", type: [string, 'null'], maxLength: 100, example: 매주 월요일에 진행한다. }
     isPublic: { description: "스터디 공개 여부. 반드시 true 또는 false를 전송한다.", type: boolean, example: true }
     imageFileId: { description: "업로드를 완료한 본인 소유·미연결 이미지 파일 ID. 기본 허용 형식은 JPEG·PNG·WebP, 최대 크기는 5 MiB이다. 생략하거나 null이면 이미지 없이 생성한다.", type: [integer, 'null'], format: int64, minimum: 1, example: 101 }
+    category:
+      description: "스터디 분류(카테고리). 관심사 기반 추천에 사용한다. 생략하면 분류 없이 생성한다."
+      $ref: '#/StudyCategory'
 StudyUpdateRequest:
   type: object
   additionalProperties: false
@@ -15,6 +23,9 @@ StudyUpdateRequest:
     description: { description: "변경할 스터디 소개. 생략하거나 null이면 기존 값을 유지한다.", type: [string, 'null'], maxLength: 100, example: 매주 화요일에 진행한다. }
     isPublic: { description: "변경할 공개 여부. 생략하거나 null이면 기존 값을 유지한다.", type: [boolean, 'null'], example: true }
     imageFileId: { description: "교체할 이미지 파일 ID. 새 파일은 업로드 완료·본인 소유·미연결 상태여야 하며, 기본 허용 형식은 JPEG·PNG·WebP, 최대 크기는 5 MiB이다. 생략하면 기존 이미지를 유지하고, null이면 이미지 연결을 해제해 기본 이미지로 변경한다.", type: [integer, 'null'], format: int64, minimum: 1, example: 102 }
+    category:
+      description: "변경할 스터디 분류(카테고리). 생략하거나 null이면 기존 값을 유지한다."
+      $ref: '#/StudyCategory'
 StudyCreateResponse:
   type: object
   additionalProperties: false

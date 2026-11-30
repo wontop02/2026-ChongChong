@@ -10,15 +10,20 @@ import withoutc.chongchong.comment.repository.CommentRepository;
 import withoutc.chongchong.file.entity.FileMetadata;
 import withoutc.chongchong.notice.repository.NoticeRepository;
 import withoutc.chongchong.notification.service.NotificationService;
+import withoutc.chongchong.study.entity.StudyCategory;
 import withoutc.chongchong.study.entity.StudyMember;
 import withoutc.chongchong.study.entity.StudyMemberRole;
 import withoutc.chongchong.study.repository.StudyMemberRepository;
+import withoutc.chongchong.user.controller.dto.UserInterestsRequest;
+import withoutc.chongchong.user.controller.dto.UserInterestsResponse;
 import withoutc.chongchong.user.controller.dto.UserProfileImageUpdateRequest;
 import withoutc.chongchong.user.controller.dto.UserProfileNameUpdateRequest;
 import withoutc.chongchong.user.controller.dto.UserProfileResponse;
 import withoutc.chongchong.user.entity.User;
+import withoutc.chongchong.user.entity.UserInterest;
 import withoutc.chongchong.user.exception.UserErrorCode;
 import withoutc.chongchong.user.exception.UserException;
+import withoutc.chongchong.user.repository.UserInterestRepository;
 import withoutc.chongchong.user.repository.UserRepository;
 
 @Service
@@ -27,6 +32,7 @@ import withoutc.chongchong.user.repository.UserRepository;
 public class UserService {
 
     private final UserRepository userRepository;
+    private final UserInterestRepository userInterestRepository;
     private final StudyMemberRepository studyMemberRepository;
     private final NotificationService notificationService;
     private final NoticeRepository noticeRepository;
@@ -49,6 +55,27 @@ public class UserService {
         commentRepository.deleteAllForUserSubmissions(userId);
         notificationService.deleteNotificationsForUser(userId);
         userRepository.delete(user);
+    }
+
+    public UserInterestsResponse getMyInterests(Long userId) {
+        userRepository.getByIdOrThrow(userId);
+        return new UserInterestsResponse(userInterestRepository.findCategoriesByUserId(userId));
+    }
+
+    @Transactional
+    public UserInterestsResponse replaceMyInterests(Long userId, UserInterestsRequest request) {
+        User user = userRepository.getByIdForUpdateOrThrow(userId);
+
+        userInterestRepository.deleteAllByUserId(userId);
+        userInterestRepository.flush();
+
+        List<StudyCategory> categories = request.categories().stream().distinct().toList();
+        List<UserInterest> interests = categories.stream()
+                .map(category -> UserInterest.create(user, category))
+                .toList();
+        userInterestRepository.saveAll(interests);
+
+        return new UserInterestsResponse(categories);
     }
 
     public UserProfileResponse getMyProfile(Long userId) {
