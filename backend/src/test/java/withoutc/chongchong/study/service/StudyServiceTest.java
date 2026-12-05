@@ -54,6 +54,7 @@ import withoutc.chongchong.study.exception.StudyMemberErrorCode;
 import withoutc.chongchong.study.exception.StudyMemberException;
 import withoutc.chongchong.study.repository.StudyMemberRepository;
 import withoutc.chongchong.study.repository.StudyRepository;
+import withoutc.chongchong.study.repository.projection.StudyMemberCountProjection;
 import withoutc.chongchong.study.repository.projection.StudyRecommendationProjection;
 import withoutc.chongchong.study.token.StudyInviteTokenProvider;
 import withoutc.chongchong.user.entity.User;
@@ -576,7 +577,8 @@ class StudyServiceTest {
         when(studyRepository.findPopularPublicStudyIds(anyList(), anyInt(), any(Pageable.class)))
                 .thenReturn(List.of(20L));
         when(studyRepository.findAllById(List.of(20L))).thenReturn(List.of(popular));
-        when(studyMemberRepository.countByStudyId(20L)).thenReturn(4);
+        when(studyMemberRepository.countByStudyIds(List.of(20L)))
+                .thenReturn(List.of(new StudyMemberCountProjection(20L, 4L)));
 
         StudyRecommendationResponse response = studyService.getRecommendedStudies(userId, 3);
 

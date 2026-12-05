@@ -7,6 +7,7 @@ import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -60,6 +61,7 @@ import withoutc.chongchong.study.exception.StudyMemberErrorCode;
 import withoutc.chongchong.study.exception.StudyMemberException;
 import withoutc.chongchong.study.repository.StudyMemberRepository;
 import withoutc.chongchong.study.repository.StudyRepository;
+import withoutc.chongchong.study.repository.projection.StudyMemberCountProjection;
 import withoutc.chongchong.study.repository.projection.StudyRecommendationProjection;
 import withoutc.chongchong.study.token.StudyInviteTokenProvider;
 import withoutc.chongchong.user.entity.User;
@@ -297,6 +299,10 @@ public class StudyService {
         }
         Map<Long, Study> studyById = studyRepository.findAllById(studyIds).stream()
                 .collect(Collectors.toMap(Study::getId, Function.identity()));
+        Map<Long, Integer> memberCountById = new HashMap<>();
+        for (StudyMemberCountProjection memberCount : studyMemberRepository.countByStudyIds(studyIds)) {
+            memberCountById.put(memberCount.studyId(), memberCount.count().intValue());
+        }
 
         List<StudySummaryResponse> response = new ArrayList<>();
         for (Long studyId : studyIds) {
@@ -304,7 +310,7 @@ public class StudyService {
             if (study == null) {
                 continue;
             }
-            int memberCount = studyMemberRepository.countByStudyId(studyId);
+            int memberCount = memberCountById.getOrDefault(studyId, 0);
             response.add(createStudySummary(study, memberCount));
         }
         return response;

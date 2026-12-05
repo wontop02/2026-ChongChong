@@ -12,6 +12,7 @@ import withoutc.chongchong.study.entity.StudyMember;
 import withoutc.chongchong.study.entity.StudyMemberRole;
 import withoutc.chongchong.study.exception.StudyMemberErrorCode;
 import withoutc.chongchong.study.exception.StudyMemberException;
+import withoutc.chongchong.study.repository.projection.StudyMemberCountProjection;
 import withoutc.chongchong.study.repository.projection.StudyMemberIdentityProjection;
 import withoutc.chongchong.study.repository.projection.StudyMemberProfileImageProjection;
 import withoutc.chongchong.study.repository.projection.StudyMemberSummaryProjection;
@@ -96,6 +97,15 @@ public interface StudyMemberRepository extends JpaRepository<StudyMember, Long> 
     int countByUserId(Long userId);
 
     int countByStudyId(Long studyId);
+
+    @Query("""
+            SELECT new withoutc.chongchong.study.repository.projection.StudyMemberCountProjection(
+                member.study.id, COUNT(member))
+            FROM StudyMember member
+            WHERE member.study.id IN :studyIds
+            GROUP BY member.study.id
+            """)
+    List<StudyMemberCountProjection> countByStudyIds(@Param("studyIds") Collection<Long> studyIds);
 
     @Query("""
             SELECT new withoutc.chongchong.study.repository.projection.StudyMemberSummaryProjection(
