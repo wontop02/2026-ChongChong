@@ -40,6 +40,8 @@ paths:
     $ref: './paths/auth/logout.yaml'
   /api/users/me:
     $ref: './paths/users/me.yaml'
+  /api/users/me/interests:
+    $ref: './paths/users/interests.yaml'
   /api/users/me/profile-image:
     $ref: './paths/users/profile-image.yaml'
   /api/studies:
@@ -54,6 +56,8 @@ paths:
     $ref: './paths/studies/my-studies.yaml'
   /api/studies/public:
     $ref: './paths/studies/public.yaml'
+  /api/studies/recommendations:
+    $ref: './paths/studies/recommendations.yaml'
   /api/studies/join-info:
     $ref: './paths/studies/join-info.yaml'
   /api/studies/{studyId}/invite-link:

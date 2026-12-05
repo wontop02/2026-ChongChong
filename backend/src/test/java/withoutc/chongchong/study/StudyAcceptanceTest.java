@@ -53,6 +53,7 @@ import withoutc.chongchong.notification.repository.NotificationRepository;
 import withoutc.chongchong.study.controller.dto.StudyJoinRequest;
 import withoutc.chongchong.study.entity.Study;
 import withoutc.chongchong.study.entity.StudyMember;
+import withoutc.chongchong.study.entity.StudyCategory;
 import withoutc.chongchong.study.entity.StudyMemberRole;
 import withoutc.chongchong.study.repository.StudyMemberRepository;
 import withoutc.chongchong.study.repository.StudyRepository;
@@ -713,6 +714,156 @@ class StudyAcceptanceTest {
                 .body("nextCursor", nullValue());
     }
 
+    @Test
+    @DisplayName("함께 가입한 동료가 많은 공개 스터디를 우선 추천하고 내 스터디와 비공개 스터디는 제외한다")
+    void recommendCoMembershipStudiesTest() {
+        User viewer = userRepository.saveAndFlush(User.create("조회 사용자", null));
+        User peer1 = userRepository.saveAndFlush(User.create("동료1", null));
+        User peer2 = userRepository.saveAndFlush(User.create("동료2", null));
+        User stranger = userRepository.saveAndFlush(User.create("남", null));
+
+        Study shared = studyRepository.saveAndFlush(Study.create("내 스터디", null, true));
+        Study twoPeers = studyRepository.saveAndFlush(Study.create("동료 둘 스터디", "둘 추천", true));
+        Study onePeer = studyRepository.saveAndFlush(Study.create("동료 하나 스터디", "하나 추천", true));
+        Study privateCandidate = studyRepository.saveAndFlush(Study.create("비공개 후보", null, false));
+        Study strangerStudy = studyRepository.saveAndFlush(Study.create("남 스터디", null, true));
+
+        // viewer, peer1, peer2가 같은 스터디(shared)에 속해 서로 동료가 된다
+        joinMember(shared, viewer, StudyMemberRole.LEADER);
+        joinMember(shared, peer1, StudyMemberRole.MEMBER);
+        joinMember(shared, peer2, StudyMemberRole.MEMBER);
+
+        joinMember(twoPeers, peer1, StudyMemberRole.LEADER);
+        joinMember(twoPeers, peer2, StudyMemberRole.MEMBER);
+        joinMember(onePeer, peer1, StudyMemberRole.LEADER);
+        joinMember(privateCandidate, peer1, StudyMemberRole.LEADER);
+        joinMember(privateCandidate, peer2, StudyMemberRole.MEMBER);
+        joinMember(strangerStudy, stranger, StudyMemberRole.LEADER);
+
+        testAuthRequest.givenAuthenticatedUser(viewer.getId())
+                .port(port)
+                .queryParam("size", 2)
+                .when()
+                .get("/studies/recommendations")
+                .then()
+                .statusCode(200)
+                .body("studies.id", contains(twoPeers.getId().intValue(), onePeer.getId().intValue()))
+                .body("studies[0].name", equalTo("동료 둘 스터디"))
+                .body("studies[0].memberCount", equalTo(2))
+                .body("studies[1].memberCount", equalTo(1));
+    }
+
+    @Test
+    @DisplayName("가입한 스터디가 없는 사용자에게는 인원이 많은 공개 스터디를 인기순으로 추천한다")
+    void recommendPopularStudiesForNewUserTest() {
+        User viewer = userRepository.saveAndFlush(User.create("신규 사용자", null));
+        User member1 = userRepository.saveAndFlush(User.create("회원1", null));
+        User member2 = userRepository.saveAndFlush(User.create("회원2", null));
+        User member3 = userRepository.saveAndFlush(User.create("회원3", null));
+
+        Study popular = studyRepository.saveAndFlush(Study.create("인기 스터디", null, true));
+        Study mid = studyRepository.saveAndFlush(Study.create("보통 스터디", null, true));
+        Study low = studyRepository.saveAndFlush(Study.create("한산 스터디", null, true));
+        Study hidden = studyRepository.saveAndFlush(Study.create("비공개 스터디", null, false));
+
+        joinMember(popular, member1, StudyMemberRole.LEADER);
+        joinMember(popular, member2, StudyMemberRole.MEMBER);
+        joinMember(popular, member3, StudyMemberRole.MEMBER);
+        joinMember(mid, member1, StudyMemberRole.LEADER);
+        joinMember(mid, member2, StudyMemberRole.MEMBER);
+        joinMember(low, member1, StudyMemberRole.LEADER);
+        joinMember(hidden, member1, StudyMemberRole.LEADER);
+
+        testAuthRequest.givenAuthenticatedUser(viewer.getId())
+                .port(port)
+                .when()
+                .get("/studies/recommendations")
+                .then()
+                .statusCode(200)
+                .body("studies.id",
+                        contains(popular.getId().intValue(), mid.getId().intValue(), low.getId().intValue()))
+                .body("studies[0].memberCount", equalTo(3));
+    }
+
+    @Test
+    @DisplayName("관심사가 있는 신규 사용자에게는 관심사와 같은 카테고리의 공개 스터디를 인기순으로 추천한다")
+    void recommendInterestBasedStudiesForNewUserTest() {
+        User viewer = userRepository.saveAndFlush(User.create("신규 사용자", null));
+        User member1 = userRepository.saveAndFlush(User.create("회원1", null));
+        User member2 = userRepository.saveAndFlush(User.create("회원2", null));
+        User member3 = userRepository.saveAndFlush(User.create("회원3", null));
+
+        // 관심사를 API로 설정한다 (조회·교체 계약도 함께 검증)
+        testAuthRequest.givenAuthenticatedUser(viewer.getId())
+                .port(port)
+                .contentType(ContentType.JSON)
+                .body("""
+                        { "categories": ["IT", "READING"] }
+                        """)
+                .when()
+                .put("/users/me/interests")
+                .then()
+                .statusCode(200)
+                .body("categories", contains("IT", "READING"));
+
+        // 설정한 관심사를 다시 조회한다
+        testAuthRequest.givenAuthenticatedUser(viewer.getId())
+                .port(port)
+                .when()
+                .get("/users/me/interests")
+                .then()
+                .statusCode(200)
+                .body("categories", contains("IT", "READING"));
+
+        Study studyIt = studyRepository.saveAndFlush(Study.create("코딩 스터디", null, true, StudyCategory.IT));
+        Study studyReading = studyRepository.saveAndFlush(Study.create("독서 모임", null, true, StudyCategory.READING));
+        Study studyExercise = studyRepository.saveAndFlush(Study.create("러닝 크루", null, true, StudyCategory.EXERCISE));
+
+        joinMember(studyIt, member1, StudyMemberRole.LEADER);
+        joinMember(studyIt, member2, StudyMemberRole.MEMBER);
+        joinMember(studyReading, member1, StudyMemberRole.LEADER);
+        joinMember(studyExercise, member1, StudyMemberRole.LEADER);
+        joinMember(studyExercise, member2, StudyMemberRole.MEMBER);
+        joinMember(studyExercise, member3, StudyMemberRole.MEMBER);
+
+        // 관심사(IT, READING) 매칭이, 인원이 더 많은 EXERCISE 스터디보다 우선한다
+        testAuthRequest.givenAuthenticatedUser(viewer.getId())
+                .port(port)
+                .queryParam("size", 2)
+                .when()
+                .get("/studies/recommendations")
+                .then()
+                .statusCode(200)
+                .body("studies.id", contains(studyIt.getId().intValue(), studyReading.getId().intValue()))
+                .body("studies[0].memberCount", equalTo(2));
+    }
+
+    @Test
+    @DisplayName("스터디 생성 요청의 카테고리를 함께 저장한다")
+    void createStudyWithCategoryTest() {
+        User user = userRepository.saveAndFlush(User.create("생성자", null));
+
+        testAuthRequest.givenAuthenticatedUser(user.getId())
+                .port(port)
+                .contentType(ContentType.JSON)
+                .body("""
+                        {
+                          "name": "코딩 스터디",
+                          "description": "매주 코딩한다.",
+                          "isPublic": true,
+                          "category": "IT"
+                        }
+                        """)
+                .when()
+                .post("/studies")
+                .then()
+                .statusCode(201);
+
+        assertThat(studyRepository.findAll())
+                .extracting(Study::getName, Study::getCategory)
+                .contains(tuple("코딩 스터디", StudyCategory.IT));
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     @DisplayName("스터디원이 아닌 인증 사용자가 공개 스터디의 기본 정보를 조회한다")
@@ -1352,6 +1503,10 @@ class StudyAcceptanceTest {
             studyMemberRepository.save(StudyMember.create(study, member, member.getName(), null, role));
         }
         studyMemberRepository.flush();
+    }
+
+    private void joinMember(Study study, User user, StudyMemberRole role) {
+        studyMemberRepository.saveAndFlush(StudyMember.create(study, user, user.getName(), null, role));
     }
 
     private void setStudyCreatedAt(Long studyId, LocalDateTime createdAt) {

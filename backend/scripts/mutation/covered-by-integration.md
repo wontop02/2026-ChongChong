@@ -23,3 +23,16 @@ cd backend
 | comment.service.CommentService:120 `update()` | 댓글 수정 호출 삭제 | 위와 같음 | ✅ 잡힘 | 통합 포함 PIT (11-17): `AssignmentCommentApiTest`가 잡음 |
 | comment.service.CommentService:131 `delete()` | 삭제 권한 검사 삭제 | 위와 같음 | ✅ 잡힘 | 통합 포함 PIT (11-17): `AssignmentCommentApiTest`가 잡음 |
 | comment.service.CommentService:132 `delete()` | 댓글 삭제 호출 삭제 | 위와 같음 | ✅ 잡힘 | 통합 포함 PIT (11-17): `AssignmentCommentApiTest`가 잡음 |
+| study.service.StudyService:105 `createStudy()` | 이미지 지정 호출 삭제 | `StudyImageAcceptanceTest` "업로드 완료 이미지 ID로 스터디를 생성하고 기본 정보와 목록에서 이미지를 조회한다" | | |
+| study.service.StudyService:113 `createStudy()` | 반환값을 null로 | `StudyAcceptanceTest` "스터디 생성 요청을 보내면 201과 studyId를 반환하고 생성자를 리더로 등록한다" | | |
+| study.service.StudyService:156,160 `getStudyInfo()` | 이미지 유무 조건 반전, 반환값을 null로 | `StudyAcceptanceTest` "스터디 정보 조회 요청을 보내면 스터디명·설명과 내 역할·이름을 반환한다", "스터디 기본 정보에 현재 이미지의 서명된 조회 URL을 반환한다" | | |
+| study.service.StudyService:168,169,172 `getStudyDetail()` | 리더 조건 반전, 반환값을 null로 | `StudyAcceptanceTest` "리더가 스터디 상세 조회를 요청하면 공지·과제별 대상자 수와 완료 수를 반환한다", "멤버가 스터디 상세 조회를 요청하면 공지·과제 목록과 전체 개수를 반환한다" | | |
+| study.service.StudyService:202,209,220 `getPublicStudies()` | 커서·검색어 조건 반전, 반환값을 null로 | `StudyAcceptanceTest` "공개 스터디 목록을 최신순으로 조회하고 응답 커서로 다음 페이지를 조회한다", "공개 스터디를 이름 부분 일치로 검색하고 최신순 커서로 다음 페이지를 조회한다" | | |
+| study.service.StudyService:229,230,234 `getRecommendedStudies()` | 보충 조건 경계·반전, 보충 호출 삭제, 반환값을 null로 | `StudyAcceptanceTest` "함께 가입한 동료가 많은 공개 스터디를 우선 추천하고 내 스터디와 비공개 스터디는 제외한다", "가입한 스터디가 없는 사용자에게는 인원이 많은 공개 스터디를 인기순으로 추천한다" | | |
+| study.service.StudyService:239,240,243,253 `findCoMembershipStudyIds()` | 빈 조건 반전, 빈 목록 반환 | 위와 같음 | | |
+| study.service.StudyService:258 `backfillWithPopularStudies()` | 남은 개수 뺄셈을 덧셈으로 | `StudyAcceptanceTest` "가입한 스터디가 없는 사용자에게는 인원이 많은 공개 스터디를 인기순으로 추천한다" | | |
+| study.service.StudyService:270,279,285 `createStudySummariesByIds()` | 빈 목록·누락 스터디 조건 반전, 빈 목록 반환 | 추천 인수 테스트 두 건 (위와 같음) | | |
+| study.service.StudyService:306 `getInviteLink()` | 반환값을 null로 | `StudyAcceptanceTest` "스터디 초대 링크 조회 요청을 보내면 초대 링크를 반환한다" | | |
+| study.service.StudyService:330 `createStudySummaries()` | 빈 목록 반환 | `StudyAcceptanceTest` "공개 스터디 목록을 최신순으로 조회하고 응답 커서로 다음 페이지를 조회한다" | | |
+| study.service.StudyService:378 `makeLeaderStudyDetailResponse()` | 반환값을 null로 | `StudyAcceptanceTest` "리더가 스터디 상세 조회를 요청하면 공지·과제별 대상자 수와 완료 수를 반환한다" | | |
+| study.service.StudyService:388,391,395,398 `makeMemberStudyDetailResponse()` | 개수 덧셈을 뺄셈으로, 람다·반환값을 null로 | `StudyAcceptanceTest` "멤버가 스터디 상세 조회를 요청하면 공지·과제 목록과 전체 개수를 반환한다" | | |

@@ -7,7 +7,11 @@ import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -44,9 +48,11 @@ import withoutc.chongchong.study.controller.dto.StudyDetailResponse;
 import withoutc.chongchong.study.controller.dto.StudyInfoResponse;
 import withoutc.chongchong.study.controller.dto.StudyInviteLinkResponse;
 import withoutc.chongchong.study.controller.dto.StudyListResponse;
+import withoutc.chongchong.study.controller.dto.StudyRecommendationResponse;
 import withoutc.chongchong.study.controller.dto.StudySummaryResponse;
 import withoutc.chongchong.study.controller.dto.StudyUpdateRequest;
 import withoutc.chongchong.study.entity.Study;
+import withoutc.chongchong.study.entity.StudyCategory;
 import withoutc.chongchong.study.entity.StudyMember;
 import withoutc.chongchong.study.entity.StudyMemberRole;
 import withoutc.chongchong.study.exception.StudyErrorCode;
@@ -55,8 +61,11 @@ import withoutc.chongchong.study.exception.StudyMemberErrorCode;
 import withoutc.chongchong.study.exception.StudyMemberException;
 import withoutc.chongchong.study.repository.StudyMemberRepository;
 import withoutc.chongchong.study.repository.StudyRepository;
+import withoutc.chongchong.study.repository.projection.StudyMemberCountProjection;
+import withoutc.chongchong.study.repository.projection.StudyRecommendationProjection;
 import withoutc.chongchong.study.token.StudyInviteTokenProvider;
 import withoutc.chongchong.user.entity.User;
+import withoutc.chongchong.user.repository.UserInterestRepository;
 import withoutc.chongchong.user.repository.UserRepository;
 
 @Service
@@ -67,11 +76,15 @@ public class StudyService {
     static final int MAX_JOINED_STUDY_COUNT = 50;
     private static final int LEADER_NOTICE_VISIBLE_DAYS = 7;
 
+    // NOT IN 절이 빈 컬렉션으로 실행되는 것을 막기 위한 센티널. 실제 스터디 ID는 양수이므로 어떤 스터디도 제외하지 않는다.
+    private static final long NON_EXISTENT_STUDY_ID = -1L;
+
     private final StudyRepository studyRepository;
     private final StudyImageService studyImageService;
     private final FileUrlGenerator fileUrlGenerator;
 
     private final UserRepository userRepository;
+    private final UserInterestRepository userInterestRepository;
     private final StudyMemberRepository studyMemberRepository;
     private final NoticeRepository noticeRepository;
     private final AssignmentRepository assignmentRepository;
@@ -93,7 +106,7 @@ public class StudyService {
 
         FileMetadata file = studyImageService.prepareForCreate(userId, request.imageFileId());
 
-        Study study = Study.create(request.name(), request.description(), request.isPublic());
+        Study study = Study.create(request.name(), request.description(), request.isPublic(), request.category());
         study.changeImage(file);
         study = studyRepository.save(study);
 
@@ -118,6 +131,7 @@ public class StudyService {
         }
 
         study.update(request.name(), request.description(), request.isPublic());
+        study.changeCategory(request.category());
         study.changeImage(file);
     }
 
@@ -210,6 +224,96 @@ public class StudyService {
         List<StudySummaryResponse> studySummaries = createStudySummaries(studyPage.content());
 
         return new StudyListResponse(studyPage.nextCursor(), studyPage.hasNext(), studySummaries);
+    }
+
+    public StudyRecommendationResponse getRecommendedStudies(Long userId, int size) {
+        userRepository.getByIdOrThrow(userId);
+
+        List<Long> myStudyIds = studyMemberRepository.findStudyIdsByUserId(userId);
+        List<Long> recommendedStudyIds = findCoMembershipStudyIds(userId, myStudyIds, size);
+
+        if (recommendedStudyIds.size() < size) {
+            addInterestBasedStudies(userId, myStudyIds, recommendedStudyIds, size);
+        }
+        if (recommendedStudyIds.size() < size) {
+            backfillWithPopularStudies(myStudyIds, recommendedStudyIds, size);
+        }
+
+        List<StudySummaryResponse> studies = createStudySummariesByIds(recommendedStudyIds);
+        return new StudyRecommendationResponse(studies);
+    }
+
+    // 사용자의 관심사와 카테고리가 겹치는 공개 스터디로 채운다. 가입 스터디·동료가 없는 신규 사용자의 개인화 지점이다.
+    private void addInterestBasedStudies(
+            Long userId, List<Long> myStudyIds, List<Long> recommendedStudyIds, int size) {
+        List<StudyCategory> interests = userInterestRepository.findCategoriesByUserId(userId);
+        if (interests.isEmpty()) {
+            return;
+        }
+        int remaining = size - recommendedStudyIds.size();
+
+        List<Long> excludedStudyIds = new ArrayList<>(myStudyIds);
+        excludedStudyIds.addAll(recommendedStudyIds);
+        excludedStudyIds.add(NON_EXISTENT_STUDY_ID);
+
+        List<Long> interestStudyIds = studyRepository.findPublicStudyIdsByCategories(
+                interests, excludedStudyIds, MAX_STUDY_MEMBER_COUNT, PageRequest.of(0, remaining));
+        recommendedStudyIds.addAll(interestStudyIds);
+    }
+
+    // 나와 같은 스터디에 속한 동료(peer)들이 가입한 공개 스터디를, 겹치는 동료 수가 많은 순으로 추천한다.
+    private List<Long> findCoMembershipStudyIds(Long userId, List<Long> myStudyIds, int size) {
+        if (myStudyIds.isEmpty()) {
+            return new ArrayList<>();
+        }
+        List<Long> peerIds = studyMemberRepository.findPeerUserIds(myStudyIds, userId);
+        if (peerIds.isEmpty()) {
+            return new ArrayList<>();
+        }
+        List<StudyRecommendationProjection> recommendations = studyRepository.findRecommendations(
+                peerIds, myStudyIds, MAX_STUDY_MEMBER_COUNT, PageRequest.of(0, size));
+
+        List<Long> studyIds = new ArrayList<>();
+        for (StudyRecommendationProjection recommendation : recommendations) {
+            studyIds.add(recommendation.studyId());
+        }
+        return studyIds;
+    }
+
+    // 추천 결과가 요청한 size보다 적으면(신규 사용자·동료 없음 포함) 인기순 공개 스터디로 채운다.
+    private void backfillWithPopularStudies(List<Long> myStudyIds, List<Long> recommendedStudyIds, int size) {
+        int remaining = size - recommendedStudyIds.size();
+
+        List<Long> excludedStudyIds = new ArrayList<>(myStudyIds);
+        excludedStudyIds.addAll(recommendedStudyIds);
+        excludedStudyIds.add(NON_EXISTENT_STUDY_ID);
+
+        List<Long> popularStudyIds = studyRepository.findPopularPublicStudyIds(
+                excludedStudyIds, MAX_STUDY_MEMBER_COUNT, PageRequest.of(0, remaining));
+        recommendedStudyIds.addAll(popularStudyIds);
+    }
+
+    private List<StudySummaryResponse> createStudySummariesByIds(List<Long> studyIds) {
+        if (studyIds.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, Study> studyById = studyRepository.findAllById(studyIds).stream()
+                .collect(Collectors.toMap(Study::getId, Function.identity()));
+        Map<Long, Integer> memberCountById = new HashMap<>();
+        for (StudyMemberCountProjection memberCount : studyMemberRepository.countByStudyIds(studyIds)) {
+            memberCountById.put(memberCount.studyId(), memberCount.count().intValue());
+        }
+
+        List<StudySummaryResponse> response = new ArrayList<>();
+        for (Long studyId : studyIds) {
+            Study study = studyById.get(studyId);
+            if (study == null) {
+                continue;
+            }
+            int memberCount = memberCountById.getOrDefault(studyId, 0);
+            response.add(createStudySummary(study, memberCount));
+        }
+        return response;
     }
 
     public StudySummaryResponse getStudyJoinInfo(Long userId, Long studyId, String token) {

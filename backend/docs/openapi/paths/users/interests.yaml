@@ -1,0 +1,84 @@
+get:
+  tags: [User]
+  operationId: getMyInterests
+  x-backend:
+    status: review
+    owner: wontop02
+    description: |
+      인증된 사용자의 관심사 목록을 조회한다. 관심사가 없으면 빈 배열을 반환한다.
+      HTTP 인수 테스트로 조회·교체 계약을 검증한다.
+  summary: 내 관심사 조회
+  description: |
+    인증된 사용자가 설정한 관심사(스터디 카테고리와 같은 목록)를 조회한다.
+    설정한 관심사가 없으면 categories는 빈 배열이다. 관심사는 스터디 추천에서 신규 사용자 개인화에 사용한다.
+  security: [{ bearerAuth: [] }]
+  responses:
+    '200':
+      description: 관심사 조회 성공
+      content:
+        application/json:
+          schema: { $ref: '../../components/schemas/users.yaml#/UserInterestsResponse' }
+          examples:
+            withInterests:
+              summary: 관심사가 설정된 경우
+              value: { categories: [IT, READING, EXERCISE] }
+            empty:
+              summary: 관심사가 없는 경우
+              value: { categories: [] }
+    '401': { $ref: '../../components/responses.yaml#/AuthenticationRequired' }
+    '404':
+      description: 사용자가 존재하지 않음
+      content:
+        application/json:
+          schema: { $ref: '../../components/schemas/errors.yaml#/UserNotFoundError' }
+          examples:
+            userNotFound:
+              summary: 사용자가 존재하지 않음
+              value: { code: USER_NOT_FOUND, message: 해당 사용자를 찾을 수 없습니다. }
+put:
+  tags: [User]
+  operationId: replaceMyInterests
+  x-backend:
+    status: review
+    owner: wontop02
+    description: |
+      인증된 사용자의 관심사 목록을 통째로 교체한다. 빈 배열이면 모두 해제하고 중복은 무시한다.
+      HTTP 인수 테스트로 교체·조회 계약을 검증한다.
+  summary: 내 관심사 설정
+  description: |
+    인증된 사용자의 관심사를 요청 목록으로 통째로 교체한다. 온보딩·설정 화면에서 호출한다.
+    빈 배열을 보내면 관심사를 모두 해제한다. 중복 카테고리는 무시하며, 응답으로 교체된 관심사 목록을 반환한다.
+  security: [{ bearerAuth: [] }]
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: { $ref: '../../components/schemas/users.yaml#/UserInterestsRequest' }
+        examples:
+          set:
+            summary: 관심사 3개 설정
+            value: { categories: [IT, READING, EXERCISE] }
+          clear:
+            summary: 관심사 모두 해제
+            value: { categories: [] }
+  responses:
+    '200':
+      description: 관심사 설정 성공
+      content:
+        application/json:
+          schema: { $ref: '../../components/schemas/users.yaml#/UserInterestsResponse' }
+          examples:
+            set:
+              summary: 설정 결과
+              value: { categories: [IT, READING, EXERCISE] }
+    '400': { $ref: '../../components/responses.yaml#/InvalidParameterAndRequest' }
+    '401': { $ref: '../../components/responses.yaml#/AuthenticationRequired' }
+    '404':
+      description: 사용자가 존재하지 않음
+      content:
+        application/json:
+          schema: { $ref: '../../components/schemas/errors.yaml#/UserNotFoundError' }
+          examples:
+            userNotFound:
+              summary: 사용자가 존재하지 않음
+              value: { code: USER_NOT_FOUND, message: 해당 사용자를 찾을 수 없습니다. }

@@ -7,6 +7,7 @@ import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
+import withoutc.chongchong.study.entity.StudyCategory;
 
 public class StudyUpdateRequest {
 
@@ -24,6 +25,9 @@ public class StudyUpdateRequest {
     @JsonProperty
     @Positive(message = "스터디 이미지 파일 ID는 양수여야 합니다.")
     private Long imageFileId;
+
+    @JsonProperty
+    private StudyCategory category;
 
     @JsonIgnore
     private boolean imageFileIdPresent;
@@ -65,6 +69,10 @@ public class StudyUpdateRequest {
 
     public Long imageFileId() {
         return imageFileId;
+    }
+
+    public StudyCategory category() {
+        return category;
     }
 
     public boolean hasImageFileId() {

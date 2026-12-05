@@ -1,5 +1,6 @@
 package withoutc.chongchong.study.repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -11,6 +12,7 @@ import withoutc.chongchong.study.entity.StudyMember;
 import withoutc.chongchong.study.entity.StudyMemberRole;
 import withoutc.chongchong.study.exception.StudyMemberErrorCode;
 import withoutc.chongchong.study.exception.StudyMemberException;
+import withoutc.chongchong.study.repository.projection.StudyMemberCountProjection;
 import withoutc.chongchong.study.repository.projection.StudyMemberIdentityProjection;
 import withoutc.chongchong.study.repository.projection.StudyMemberProfileImageProjection;
 import withoutc.chongchong.study.repository.projection.StudyMemberSummaryProjection;
@@ -74,6 +76,17 @@ public interface StudyMemberRepository extends JpaRepository<StudyMember, Long> 
                 .orElseThrow(() -> new StudyMemberException(StudyMemberErrorCode.STUDY_MEMBER_NOT_FOUND));
     }
 
+    @Query("SELECT member.study.id FROM StudyMember member WHERE member.user.id = :userId")
+    List<Long> findStudyIdsByUserId(@Param("userId") Long userId);
+
+    @Query("""
+            SELECT DISTINCT member.user.id
+            FROM StudyMember member
+            WHERE member.study.id IN :studyIds
+              AND member.user.id <> :userId
+            """)
+    List<Long> findPeerUserIds(@Param("studyIds") Collection<Long> studyIds, @Param("userId") Long userId);
+
     @EntityGraph(attributePaths = {"study", "study.imageFile"})
     List<StudyMember> findAllByUserIdOrderByCreatedAtDesc(Long userId);
 
@@ -84,6 +97,15 @@ public interface StudyMemberRepository extends JpaRepository<StudyMember, Long> 
     int countByUserId(Long userId);
 
     int countByStudyId(Long studyId);
+
+    @Query("""
+            SELECT new withoutc.chongchong.study.repository.projection.StudyMemberCountProjection(
+                member.study.id, COUNT(member))
+            FROM StudyMember member
+            WHERE member.study.id IN :studyIds
+            GROUP BY member.study.id
+            """)
+    List<StudyMemberCountProjection> countByStudyIds(@Param("studyIds") Collection<Long> studyIds);
 
     @Query("""
             SELECT new withoutc.chongchong.study.repository.projection.StudyMemberSummaryProjection(
